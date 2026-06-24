@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Git RAG · Flipkart-Gridlock</title>
+  <meta name="description" content="Chat with the Flipkart-Gridlock repository using RAG + MCP + Groq" />
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+  <!-- Markdown & Syntax Highlight -->
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+
+  <style>
+    /* ── Reset & tokens ──────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:          #080c14;
+      --bg2:         #0d1220;
+      --surface:     rgba(255,255,255,0.04);
+      --surface2:    rgba(255,255,255,0.07);
+      --border:      rgba(255,255,255,0.08);
+      --accent1:     #7c3aed;
+      --accent2:     #06b6d4;
+      --accent-grad: linear-gradient(135deg, #7c3aed, #06b6d4);
+      --text:        #e2e8f0;
+      --muted:       #64748b;
+      --sidebar-w:   300px;
+      --radius:      12px;
+    }
+
+    html, body { height: 100%; overflow: hidden; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── Top bar ─────────────────────────────────────────────────── */
+    .topbar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 20px;
+      background: rgba(13,18,32,0.9);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      z-index: 10;
+      flex-shrink: 0;
+    }
+
+    .topbar-logo {
+      width: 32px; height: 32px;
+      background: var(--accent-grad);
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 16px;
+    }
+
+    .topbar-title { font-size: 15px; font-weight: 600; }
+    .topbar-repo  { font-size: 12px; color: var(--muted); }
+
+    .topbar-status {
+      margin-left: auto;
+      display: flex; align-items: center; gap: 8px;
+    }
+
+    .status-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+      transition: background .3s;
+    }
+    .status-dot.green  { background: #22c55e; box-shadow: 0 0 6px #22c55e80; }
+    .status-dot.orange { background: #f59e0b; box-shadow: 0 0 6px #f59e0b80; }
+    .status-dot.red    { background: #ef4444; }
+
+    .status-text { font-size: 12px; color: var(--muted); }
+
+    /* ── Layout ──────────────────────────────────────────────────── */
+    .layout {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    /* ── Sidebar ─────────────────────────────────────────────────── */
+    .sidebar {
+      width: var(--sidebar-w);
+      flex-shrink: 0;
+      background: var(--bg2);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .sidebar-tabs {
+      display: flex;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .tab-btn {
+      flex: 1;
+      padding: 10px 6px;
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: color .2s;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+    }
+    .tab-btn.active { color: var(--accent2); border-bottom: 2px solid var(--accent2); }
+    .tab-btn:hover  { color: var(--text); }
+
+    .sidebar-content { flex: 1; overflow-y: auto; padding: 8px; }
+    .sidebar-content::-webkit-scrollbar { width: 4px; }
+    .sidebar-content::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+    /* Files tab */
+    .file-item {
+      display: flex; align-items: center; gap: 8px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--muted);
+      cursor: pointer;
+      transition: background .15s, color .15s;
+      word-break: break-all;
+    }
+    .file-item:hover { background: var(--surface2); color: var(--text); }
+    .file-icon { font-size: 10px; flex-shrink: 0; }
+
+    /* Commits tab */
+    .commit-item {
+      padding: 8px 10px;
+      border-radius: 8px;
+      margin-bottom: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      transition: border-color .2s, background .2s;
+    }
+    .commit-item:hover { background: var(--surface2); border-color: var(--accent1); }
+    .commit-sha  { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--accent2); }
+    .commit-msg  { font-size: 12px; margin-top: 3px; line-height: 1.4; }
+    .commit-meta { font-size: 10px; color: var(--muted); margin-top: 4px; }
+
+    /* Index button */
+    .sidebar-footer {
+      padding: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .btn-index {
+      width: 100%;
+      padding: 9px;
+      background: var(--accent-grad);
+      border: none;
+      border-radius: 8px;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity .2s, transform .1s;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+    }
+    .btn-index:hover    { opacity: .9; }
+    .btn-index:active   { transform: scale(.98); }
+    .btn-index:disabled { opacity: .5; cursor: not-allowed; }
+
+    .spinner {
+      width: 14px; height: 14px;
+      border: 2px solid rgba(255,255,255,.3);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin .6s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Chat area ───────────────────────────────────────────────── */
+    .chat-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .messages::-webkit-scrollbar { width: 5px; }
+    .messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+    /* Welcome screen */
+    .welcome {
+      margin: auto;
+      text-align: center;
+      max-width: 500px;
+    }
+    .welcome-icon {
+      font-size: 48px;
+      margin-bottom: 16px;
+      filter: drop-shadow(0 0 20px #7c3aed80);
+    }
+    .welcome h2 { font-size: 22px; font-weight: 700; margin-bottom: 10px; }
+    .welcome p  { color: var(--muted); font-size: 14px; line-height: 1.6; }
+
+    .suggestion-chips {
+      display: flex; flex-wrap: wrap; gap: 8px;
+      justify-content: center;
+      margin-top: 20px;
+    }
+    .chip {
+      padding: 8px 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: background .2s, border-color .2s;
+    }
+    .chip:hover { background: var(--surface2); border-color: var(--accent1); }
+
+    /* Message bubbles */
+    .message {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+      animation: fadeUp .25s ease;
+    }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .msg-avatar {
+      width: 32px; height: 32px;
+      border-radius: 8px;
+      flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 14px;
+    }
+    .msg-avatar.user { background: var(--accent-grad); }
+    .msg-avatar.bot  { background: var(--surface2); border: 1px solid var(--border); }
+
+    .msg-body { flex: 1; min-width: 0; }
+    .msg-name {
+      font-size: 11px; font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 4px;
+      text-transform: uppercase; letter-spacing: .05em;
+    }
+
+    .msg-content {
+      font-size: 14px;
+      line-height: 1.7;
+      color: var(--text);
+    }
+
+    /* Markdown styles inside bot messages */
+    .msg-content h1, .msg-content h2, .msg-content h3 {
+      margin: 12px 0 6px;
+      font-size: 15px;
+    }
+    .msg-content p { margin-bottom: 8px; }
+    .msg-content ul, .msg-content ol { padding-left: 20px; margin-bottom: 8px; }
+    .msg-content li { margin-bottom: 4px; }
+
+    .msg-content pre {
+      background: #0d1117;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow-x: auto;
+      margin: 10px 0;
+    }
+    .msg-content pre code {
+      padding: 14px 16px;
+      display: block;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      line-height: 1.6;
+    }
+    .msg-content code:not(pre code) {
+      background: rgba(255,255,255,0.08);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+    }
+    .msg-content blockquote {
+      border-left: 3px solid var(--accent1);
+      padding-left: 12px;
+      color: var(--muted);
+      margin: 8px 0;
+    }
+    .msg-content table {
+      width: 100%; border-collapse: collapse; margin: 10px 0;
+    }
+    .msg-content th, .msg-content td {
+      padding: 6px 10px;
+      border: 1px solid var(--border);
+      font-size: 13px;
+    }
+    .msg-content th { background: var(--surface2); }
+
+    /* Typing cursor */
+    .cursor {
+      display: inline-block;
+      width: 2px; height: 14px;
+      background: var(--accent2);
+      margin-left: 2px;
+      animation: blink .7s step-end infinite;
+      vertical-align: text-bottom;
+    }
+    @keyframes blink { 50% { opacity: 0; } }
+
+    /* Sources */
+    .msg-sources {
+      margin-top: 8px;
+      display: flex; flex-wrap: wrap; gap: 6px;
+    }
+    .source-tag {
+      padding: 3px 8px;
+      background: rgba(124,58,237,0.15);
+      border: 1px solid rgba(124,58,237,0.3);
+      border-radius: 4px;
+      font-size: 10px;
+      font-family: 'JetBrains Mono', monospace;
+      color: #a78bfa;
+    }
+
+    /* ── Input bar ───────────────────────────────────────────────── */
+    .input-bar {
+      padding: 16px 20px;
+      border-top: 1px solid var(--border);
+      background: rgba(8,12,20,0.9);
+      backdrop-filter: blur(12px);
+    }
+
+    .input-wrap {
+      display: flex;
+      align-items: flex-end;
+      gap: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 14px;
+      transition: border-color .2s;
+    }
+    .input-wrap:focus-within { border-color: var(--accent1); }
+
+    #question {
+      flex: 1;
+      background: none;
+      border: none;
+      outline: none;
+      color: var(--text);
+      font-size: 14px;
+      font-family: 'Inter', sans-serif;
+      resize: none;
+      max-height: 140px;
+      line-height: 1.5;
+    }
+    #question::placeholder { color: var(--muted); }
+
+    .btn-send {
+      width: 36px; height: 36px;
+      background: var(--accent-grad);
+      border: none;
+      border-radius: 8px;
+      color: #fff;
+      font-size: 16px;
+      cursor: pointer;
+      flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      transition: opacity .2s, transform .1s;
+    }
+    .btn-send:hover    { opacity: .9; }
+    .btn-send:active   { transform: scale(.95); }
+    .btn-send:disabled { opacity: .4; cursor: not-allowed; }
+
+    .input-hint {
+      font-size: 11px; color: var(--muted);
+      margin-top: 8px;
+      text-align: center;
+    }
+
+    /* ── Toast notification ──────────────────────────────────────── */
+    .toast {
+      position: fixed;
+      bottom: 80px; right: 20px;
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-size: 13px;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: opacity .3s, transform .3s;
+      pointer-events: none;
+      z-index: 100;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    /* Repo info tab */
+    .info-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+    .info-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+    .info-value { font-size: 13px; margin-top: 3px; word-break: break-all; }
+
+    /* Loading skeleton */
+    .skeleton {
+      height: 14px; border-radius: 4px;
+      background: linear-gradient(90deg, var(--surface) 25%, var(--surface2) 50%, var(--surface) 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.2s infinite;
+      margin-bottom: 8px;
+    }
+    @keyframes shimmer { to { background-position: -200% 0; } }
+  </style>
+</head>
+<body>
+
+<!-- Top bar -->
+<header class="topbar">
+  <div class="topbar-logo">⚡</div>
+  <div>
+    <div class="topbar-title">Git RAG Assistant</div>
+    <div class="topbar-repo">molubhai08/Flipkart-Gridlock</div>
+  </div>
+  <div class="topbar-status">
+    <div class="status-dot" id="mcpDot"></div>
+    <span class="status-text" id="mcpStatus">Checking…</span>
+  </div>
+</header>
+
+<div class="layout">
+
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="sidebar-tabs">
+      <button class="tab-btn active" id="tabFiles"   onclick="switchTab('files')">Files</button>
+      <button class="tab-btn"        id="tabCommits" onclick="switchTab('commits')">Commits</button>
+      <button class="tab-btn"        id="tabInfo"    onclick="switchTab('info')">Info</button>
+    </div>
+
+    <div class="sidebar-content" id="sidebarContent">
+      <div class="skeleton" style="width:80%"></div>
+      <div class="skeleton" style="width:60%"></div>
+      <div class="skeleton" style="width:70%"></div>
+    </div>
+
+    <div class="sidebar-footer">
+      <button class="btn-index" id="btnIndex" onclick="triggerIndex()">
+        <span id="indexBtnIcon">🗄</span>
+        <span id="indexBtnText">Index Repository</span>
+      </button>
+      <div id="indexMsg" style="font-size:11px;color:var(--muted);margin-top:6px;text-align:center"></div>
+    </div>
+  </aside>
+
+  <!-- Chat -->
+  <section class="chat-area">
+    <div class="messages" id="messages">
+      <div class="welcome" id="welcome">
+        <div class="welcome-icon">🤖</div>
+        <h2>Chat with Flipkart-Gridlock</h2>
+        <p>Ask anything about the codebase — architecture, functions, commits, dependencies, or how something works. Powered by RAG + MCP + Groq.</p>
+        <div class="suggestion-chips">
+          <div class="chip" onclick="sendSuggestion(this)">What does this project do?</div>
+          <div class="chip" onclick="sendSuggestion(this)">List all Python files</div>
+          <div class="chip" onclick="sendSuggestion(this)">Explain the main entry point</div>
+          <div class="chip" onclick="sendSuggestion(this)">Show recent commits</div>
+          <div class="chip" onclick="sendSuggestion(this)">What dependencies are used?</div>
+          <div class="chip" onclick="sendSuggestion(this)">Explain the folder structure</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="input-bar">
+      <div class="input-wrap">
+        <textarea id="question" rows="1" placeholder="Ask about the repository…" onkeydown="handleKey(event)" oninput="autoResize(this)"></textarea>
+        <button class="btn-send" id="btnSend" onclick="sendQuestion()" title="Send">
+          ▲
+        </button>
+      </div>
+      <div class="input-hint">Enter to send · Shift+Enter for new line · MCP + Groq llama-3.1-8b-instant</div>
+    </div>
+  </section>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  // ── Marked.js config ──────────────────────────────────────────────────────
+  marked.setOptions({
+    highlight: (code, lang) => {
+      if (lang && hljs.getLanguage(lang)) {
+        return hljs.highlight(code, { language: lang }).value;
+      }
+      return hljs.highlightAuto(code).value;
+    },
+    breaks: true,
+    gfm: true,
+  });
+
+  // ── State ─────────────────────────────────────────────────────────────────
+  let currentTab   = 'files';
+  let isStreaming  = false;
+  let allFiles     = [];
+  let commitCache  = [];
+
+  // ── Boot ──────────────────────────────────────────────────────────────────
+  window.addEventListener('load', () => {
+    checkHealth();
+    loadFiles();
+    setInterval(checkHealth, 10000);
+  });
+
+  // ── Health check ──────────────────────────────────────────────────────────
+  async function checkHealth() {
+    try {
+      const r = await fetch('/health');
+      const d = await r.json();
+      const dot  = document.getElementById('mcpDot');
+      const text = document.getElementById('mcpStatus');
+      if (d.indexed) {
+        dot.className  = 'status-dot green';
+        text.textContent = `Indexed · ${d.chunks ?? '?'} chunks`;
+      } else {
+        dot.className  = 'status-dot orange';
+        text.textContent = 'Not indexed yet';
+      }
+    } catch {
+      document.getElementById('mcpDot').className = 'status-dot red';
+      document.getElementById('mcpStatus').textContent = 'Server offline';
+    }
+  }
+
+  // ── Sidebar tabs ──────────────────────────────────────────────────────────
+  function switchTab(tab) {
+    currentTab = tab;
+    ['files','commits','info'].forEach(t => {
+      document.getElementById('tab' + t.charAt(0).toUpperCase() + t.slice(1))
+        .classList.toggle('active', t === tab);
+    });
+    if (tab === 'files')   loadFiles();
+    else if (tab === 'commits') loadCommits();
+    else if (tab === 'info')    loadInfo();
+  }
+
+  async function loadFiles() {
+    const el = document.getElementById('sidebarContent');
+    el.innerHTML = skeleton();
+    try {
+      const r = await fetch('/api/files');
+      allFiles = await r.json();
+      if (!Array.isArray(allFiles)) { el.innerHTML = err('MCP server not running'); return; }
+      renderFiles(allFiles);
+    } catch { el.innerHTML = err('Could not reach MCP server'); }
+  }
+
+  function renderFiles(files) {
+    const el = document.getElementById('sidebarContent');
+    const extIcons = { py:'🐍', js:'🟨', ts:'🔷', jsx:'⚛', tsx:'⚛', md:'📝', json:'📋', html:'🌐', css:'🎨', go:'🐹', rs:'🦀', java:'☕', sh:'🐚' };
+    el.innerHTML = `<div style="font-size:11px;color:var(--muted);padding:4px 8px;margin-bottom:4px">${files.length} files</div>` +
+      files.map(f => {
+        const ext  = f.split('.').pop();
+        const icon = extIcons[ext] || '📄';
+        return `<div class="file-item" onclick="askAboutFile('${f}')" title="${f}">
+          <span class="file-icon">${icon}</span>
+          <span>${f}</span>
+        </div>`;
+      }).join('');
+  }
+
+  async function loadCommits() {
+    const el = document.getElementById('sidebarContent');
+    el.innerHTML = skeleton();
+    try {
+      const r = await fetch('/api/commits?limit=20');
+      commitCache = await r.json();
+      if (!Array.isArray(commitCache)) { el.innerHTML = err('MCP server not running'); return; }
+      el.innerHTML = commitCache.map(c => `
+        <div class="commit-item" onclick="askAboutCommit('${c.sha}', \`${c.message.replace(/`/g,'')}\`)">
+          <div class="commit-sha">${c.sha}</div>
+          <div class="commit-msg">${escHtml(c.message)}</div>
+          <div class="commit-meta">${c.author} · ${new Date(c.date).toLocaleDateString()}</div>
+        </div>
+      `).join('');
+    } catch { el.innerHTML = err('Could not reach MCP server'); }
+  }
+
+  async function loadInfo() {
+    const el = document.getElementById('sidebarContent');
+    el.innerHTML = skeleton();
+    try {
+      const r = await fetch('/api/info');
+      const d = await r.json();
+      if (typeof d !== 'object') { el.innerHTML = err('MCP server not running'); return; }
+      el.innerHTML = [
+        ['Repository', d.name ?? '—'],
+        ['Description', d.description ?? '—'],
+        ['Language', d.language ?? '—'],
+        ['Stars', d.stars ?? '—'],
+        ['Forks', d.forks ?? '—'],
+        ['Open Issues', d.open_issues ?? '—'],
+        ['Default Branch', d.default_branch ?? '—'],
+        ['Last Updated', d.updated_at ? new Date(d.updated_at).toLocaleDateString() : '—'],
+      ].map(([label, value]) => `
+        <div class="info-card">
+          <div class="info-label">${label}</div>
+          <div class="info-value">${escHtml(String(value))}</div>
+        </div>
+      `).join('');
+    } catch { el.innerHTML = err('Could not reach MCP server'); }
+  }
+
+  // ── Chat helpers ──────────────────────────────────────────────────────────
+  function askAboutFile(path) {
+    document.getElementById('question').value = `Explain the file \`${path}\` — what does it do?`;
+    autoResize(document.getElementById('question'));
+    sendQuestion();
+  }
+
+  function askAboutCommit(sha, msg) {
+    document.getElementById('question').value = `What changed in commit ${sha}: "${msg}"?`;
+    autoResize(document.getElementById('question'));
+    sendQuestion();
+  }
+
+  function sendSuggestion(el) {
+    document.getElementById('question').value = el.textContent;
+    sendQuestion();
+  }
+
+  function handleKey(e) {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendQuestion(); }
+  }
+
+  function autoResize(el) {
+    el.style.height = 'auto';
+    el.style.height = Math.min(el.scrollHeight, 140) + 'px';
+  }
+
+  // ── Send question & SSE stream ─────────────────────────────────────────────
+  async function sendQuestion() {
+    if (isStreaming) return;
+    const input = document.getElementById('question');
+    const q = input.value.trim();
+    if (!q) return;
+
+    input.value = '';
+    autoResize(input);
+    hideWelcome();
+    isStreaming = true;
+    document.getElementById('btnSend').disabled = true;
+
+    // User bubble
+    addMessage('user', q);
+
+    // Bot bubble (streaming)
+    const botId  = 'msg-' + Date.now();
+    const bubble = addMessage('bot', '', botId);
+    let fullText = '';
+
+    const es = new EventSource(`/ask?q=${encodeURIComponent(q)}`);
+
+    es.onmessage = (e) => {
+      const data = JSON.parse(e.data);
+      if (data.type === 'token') {
+        fullText += data.content;
+        renderStreaming(bubble, fullText);
+      } else if (data.type === 'done') {
+        es.close();
+        finalizeMessage(bubble, fullText);
+        isStreaming = false;
+        document.getElementById('btnSend').disabled = false;
+        input.focus();
+      } else if (data.type === 'error') {
+        es.close();
+        finalizeMessage(bubble, `⚠ Error: ${data.content}`);
+        isStreaming = false;
+        document.getElementById('btnSend').disabled = false;
+      }
+    };
+
+    es.onerror = () => {
+      es.close();
+      finalizeMessage(bubble, '⚠ Connection lost. Is the server running?');
+      isStreaming = false;
+      document.getElementById('btnSend').disabled = false;
+    };
+  }
+
+  // Render tokens in real-time (plain text with cursor)
+  function renderStreaming(bubble, text) {
+    const content = bubble.querySelector('.msg-content');
+    content.innerHTML = escHtml(text) + '<span class="cursor"></span>';
+    scrollToBottom();
+  }
+
+  // Final render with full markdown
+  function finalizeMessage(bubble, text) {
+    const content = bubble.querySelector('.msg-content');
+    content.innerHTML = marked.parse(text);
+    content.querySelectorAll('pre code').forEach(el => hljs.highlightElement(el));
+    scrollToBottom();
+  }
+
+  function addMessage(role, text, id) {
+    const messages = document.getElementById('messages');
+    const div = document.createElement('div');
+    div.className = 'message';
+    if (id) div.id = id;
+
+    const avatar = role === 'user'
+      ? `<div class="msg-avatar user">👤</div>`
+      : `<div class="msg-avatar bot">🤖</div>`;
+
+    const name  = role === 'user' ? 'You' : 'Git RAG';
+    const inner = role === 'user'
+      ? `<div class="msg-content">${escHtml(text)}</div>`
+      : `<div class="msg-content"><span class="cursor"></span></div>`;
+
+    div.innerHTML = `
+      ${avatar}
+      <div class="msg-body">
+        <div class="msg-name">${name}</div>
+        ${inner}
+      </div>`;
+    messages.appendChild(div);
+    scrollToBottom();
+    return div;
+  }
+
+  // ── Indexing ──────────────────────────────────────────────────────────────
+  async function triggerIndex() {
+    const btn  = document.getElementById('btnIndex');
+    const icon = document.getElementById('indexBtnIcon');
+    const text = document.getElementById('indexBtnText');
+    const msg  = document.getElementById('indexMsg');
+
+    btn.disabled = true;
+    icon.innerHTML = '<div class="spinner"></div>';
+    text.textContent = 'Indexing…';
+    msg.textContent  = 'Fetching files from GitHub…';
+
+    try {
+      const r = await fetch('/api/index', { method: 'POST' });
+      const d = await r.json();
+      if (d.status === 'started' || d.status === 'already_running') {
+        msg.textContent = 'Running in background…';
+        pollIndexStatus();
+      }
+    } catch {
+      msg.textContent = 'Failed to start indexer';
+      resetIndexBtn();
+    }
+  }
+
+  function pollIndexStatus() {
+    const interval = setInterval(async () => {
+      try {
+        const r = await fetch('/api/index/status');
+        const d = await r.json();
+        document.getElementById('indexMsg').textContent = d.message;
+        if (!d.running) {
+          clearInterval(interval);
+          resetIndexBtn();
+          checkHealth();
+          showToast(d.message);
+        }
+      } catch { clearInterval(interval); resetIndexBtn(); }
+    }, 2000);
+  }
+
+  function resetIndexBtn() {
+    document.getElementById('btnIndex').disabled = false;
+    document.getElementById('indexBtnIcon').textContent = '🗄';
+    document.getElementById('indexBtnText').textContent = 'Index Repository';
+  }
+
+  // ── Utils ─────────────────────────────────────────────────────────────────
+  function hideWelcome() {
+    const w = document.getElementById('welcome');
+    if (w) w.remove();
+  }
+
+  function scrollToBottom() {
+    const m = document.getElementById('messages');
+    m.scrollTop = m.scrollHeight;
+  }
+
+  function escHtml(s) {
+    return String(s)
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+      .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  function skeleton() {
+    return `<div class="skeleton" style="width:80%"></div>
+            <div class="skeleton" style="width:60%"></div>
+            <div class="skeleton" style="width:70%"></div>
+            <div class="skeleton" style="width:50%"></div>`;
+  }
+
+  function err(msg) {
+    return `<div style="padding:12px;color:var(--muted);font-size:12px;text-align:center">⚠ ${msg}</div>`;
+  }
+
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 3500);
+  }
+</script>
+</body>
+</html>

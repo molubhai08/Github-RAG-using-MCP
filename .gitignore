@@ -1,0 +1,10 @@
+.env
+chroma_db/
+index_meta.json
+__pycache__/
+*.pyc
+.venv/
+venv/
+.idea/
+.vscode/
+*.log
